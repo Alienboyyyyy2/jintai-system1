@@ -1,0 +1,1554 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>勤怠差分チェックシステム</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+/* ─── リセット＆変数 ─────────────────────────────── */
+:root {
+  --primary: #2563eb;
+  --primary-dark: #1d4ed8;
+  --danger: #dc2626;
+  --danger-bg: #fef2f2;
+  --danger-border: #fca5a5;
+  --warning: #d97706;
+  --warning-bg: #fffbeb;
+  --success: #16a34a;
+  --success-bg: #f0fdf4;
+  --gray-50: #f9fafb;
+  --gray-100: #f3f4f6;
+  --gray-200: #e5e7eb;
+  --gray-300: #d1d5db;
+  --gray-500: #6b7280;
+  --gray-700: #374151;
+  --gray-900: #111827;
+  --sidebar-w: 220px;
+  --header-h: 56px;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'Hiragino Sans','Meiryo',sans-serif;background:var(--gray-50);color:var(--gray-900);font-size:14px;}
+a{text-decoration:none;color:inherit;}
+button{cursor:pointer;font-family:inherit;}
+
+/* ─── レイアウト ─────────────────────────────── */
+#app{display:flex;min-height:100vh;}
+#sidebar{
+  width:var(--sidebar-w);min-width:var(--sidebar-w);
+  background:#1e293b;color:#e2e8f0;
+  display:flex;flex-direction:column;
+  position:fixed;top:0;left:0;bottom:0;z-index:100;
+}
+#main-wrap{margin-left:var(--sidebar-w);flex:1;display:flex;flex-direction:column;min-height:100vh;}
+#header{
+  height:var(--header-h);background:#fff;border-bottom:1px solid var(--gray-200);
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 20px;position:sticky;top:0;z-index:50;
+}
+#content{flex:1;padding:20px;}
+
+/* ─── サイドバー ─────────────────────────────── */
+.sidebar-logo{padding:16px;border-bottom:1px solid #334155;font-weight:700;font-size:13px;color:#94a3b8;}
+.sidebar-logo span{display:block;color:#fff;font-size:15px;margin-top:2px;}
+.sidebar-nav{padding:8px 0;flex:1;overflow-y:auto;}
+.nav-section{padding:8px 16px 4px;font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:.05em;}
+.nav-item{
+  display:flex;align-items:center;gap:10px;padding:9px 16px;
+  color:#cbd5e1;border-left:3px solid transparent;cursor:pointer;
+  transition:all .15s;font-size:13px;
+}
+.nav-item:hover{background:#334155;color:#fff;}
+.nav-item.active{background:#1d4ed8;color:#fff;border-left-color:#60a5fa;}
+.nav-icon{font-size:16px;width:20px;text-align:center;}
+.sidebar-footer{padding:12px 16px;border-top:1px solid #334155;font-size:12px;color:#94a3b8;}
+
+/* ─── ヘッダー ─────────────────────────────── */
+.header-left{display:flex;align-items:center;gap:12px;}
+.page-title{font-size:16px;font-weight:600;color:var(--gray-900);}
+.header-right{display:flex;align-items:center;gap:12px;}
+.notif-btn{position:relative;background:none;border:none;padding:6px;border-radius:6px;}
+.notif-btn:hover{background:var(--gray-100);}
+.notif-badge{
+  position:absolute;top:0;right:0;background:var(--danger);color:#fff;
+  font-size:10px;font-weight:700;min-width:16px;height:16px;border-radius:8px;
+  display:flex;align-items:center;justify-content:center;padding:0 3px;
+}
+.user-info{font-size:13px;color:var(--gray-700);}
+.user-role{font-size:11px;color:var(--gray-500);}
+
+/* ─── カード ─────────────────────────────── */
+.card{background:#fff;border:1px solid var(--gray-200);border-radius:10px;padding:16px;}
+.card-title{font-size:14px;font-weight:600;color:var(--gray-700);margin-bottom:12px;display:flex;align-items:center;gap:6px;}
+
+/* ─── ボタン ─────────────────────────────── */
+.btn{
+  display:inline-flex;align-items:center;gap:6px;padding:7px 14px;
+  border-radius:6px;font-size:13px;font-weight:500;border:none;transition:all .15s;
+}
+.btn-primary{background:var(--primary);color:#fff;}
+.btn-primary:hover{background:var(--primary-dark);}
+.btn-danger{background:var(--danger);color:#fff;}
+.btn-danger:hover{background:#b91c1c;}
+.btn-success{background:var(--success);color:#fff;}
+.btn-success:hover{background:#15803d;}
+.btn-secondary{background:var(--gray-100);color:var(--gray-700);border:1px solid var(--gray-200);}
+.btn-secondary:hover{background:var(--gray-200);}
+.btn-sm{padding:4px 10px;font-size:12px;}
+.btn-lg{padding:14px 24px;font-size:15px;font-weight:600;}
+.btn:disabled{opacity:.5;cursor:not-allowed;}
+
+/* ─── 差分強調表示（最重要UI）───────────────── */
+.diff-row{background:var(--danger-bg) !important;}
+.diff-badge{
+  display:inline-flex;align-items:center;gap:4px;padding:2px 8px;
+  background:var(--danger);color:#fff;border-radius:4px;font-size:11px;font-weight:600;
+}
+.diff-tag{
+  display:inline-flex;align-items:center;gap:3px;padding:2px 6px;
+  border-radius:4px;font-size:11px;font-weight:500;margin:1px;
+}
+.diff-tag-late_in{background:#fef2f2;color:#dc2626;border:1px solid #fca5a5;}
+.diff-tag-early_out{background:#fff7ed;color:#ea580c;border:1px solid #fdba74;}
+.diff-tag-missing_in{background:#fdf4ff;color:#9333ea;border:1px solid #d8b4fe;}
+.diff-tag-missing_out{background:#fdf4ff;color:#9333ea;border:1px solid #d8b4fe;}
+.diff-tag-break_diff{background:#fefce8;color:#ca8a04;border:1px solid #fde047;}
+.diff-tag-overtime{background:#eff6ff;color:#2563eb;border:1px solid #93c5fd;}
+.diff-tag-pending{background:var(--danger);color:#fff;border:none;}
+.diff-tag-approved{background:var(--success-bg);color:var(--success);border:1px solid #86efac;}
+.diff-tag-corrected{background:#eff6ff;color:var(--primary);border:1px solid #93c5fd;}
+
+/* ─── テーブル ─────────────────────────────── */
+.tbl-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:13px;}
+th{background:var(--gray-50);padding:8px 10px;text-align:left;font-weight:600;color:var(--gray-700);border-bottom:2px solid var(--gray-200);white-space:nowrap;}
+td{padding:8px 10px;border-bottom:1px solid var(--gray-100);vertical-align:middle;}
+tr:hover td{background:var(--gray-50);}
+.diff-row td{background:var(--danger-bg);}
+.diff-row:hover td{background:#fee2e2;}
+
+/* ─── フォーム ─────────────────────────────── */
+.form-group{margin-bottom:12px;}
+label{display:block;font-size:12px;font-weight:500;color:var(--gray-700);margin-bottom:4px;}
+input,select,textarea{
+  width:100%;padding:7px 10px;border:1px solid var(--gray-300);border-radius:6px;
+  font-size:13px;font-family:inherit;
+}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(37,99,235,.1);}
+textarea{resize:vertical;min-height:80px;}
+
+/* ─── ステータスバッジ ─────────────────────────────── */
+.badge{display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;}
+.badge-draft{background:var(--gray-100);color:var(--gray-700);}
+.badge-site{background:#eff6ff;color:#2563eb;}
+.badge-hq{background:#fdf4ff;color:#9333ea;}
+.badge-final{background:var(--success-bg);color:var(--success);}
+.badge-locked{background:var(--gray-200);color:var(--gray-700);}
+
+/* ─── 打刻ボタン（大きく・分かりやすく）─────────────────── */
+.punch-section{max-width:500px;margin:0 auto;}
+.punch-time{font-size:48px;font-weight:700;text-align:center;color:var(--gray-900);letter-spacing:.05em;}
+.punch-date{font-size:16px;color:var(--gray-500);text-align:center;margin-bottom:24px;}
+.punch-status{
+  text-align:center;padding:12px;border-radius:8px;font-size:15px;font-weight:600;
+  margin-bottom:20px;
+}
+.status-working{background:#dcfce7;color:#15803d;}
+.status-not_started{background:var(--gray-100);color:var(--gray-700);}
+.status-on_break{background:#fef9c3;color:#a16207;}
+.status-done{background:var(--gray-100);color:var(--gray-500);}
+.punch-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;}
+.punch-btn{
+  padding:20px;border-radius:12px;border:none;font-size:15px;font-weight:700;
+  display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;
+  transition:transform .1s,box-shadow .1s;
+}
+.punch-btn:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,.15);}
+.punch-btn:active:not(:disabled){transform:translateY(0);}
+.punch-btn:disabled{opacity:.4;cursor:not-allowed;}
+.punch-btn-in{background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;}
+.punch-btn-out{background:linear-gradient(135deg,#dc2626,#b91c1c);color:#fff;}
+.punch-btn-break{background:linear-gradient(135deg,#d97706,#b45309);color:#fff;}
+.punch-btn-icon{font-size:28px;}
+.punch-today-list{margin-top:16px;}
+
+/* ─── ダッシュボード統計 ─────────────────────────────── */
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:20px;}
+.stat-card{
+  background:#fff;border:1px solid var(--gray-200);border-radius:10px;padding:16px;
+  display:flex;flex-direction:column;gap:4px;
+}
+.stat-label{font-size:12px;color:var(--gray-500);}
+.stat-value{font-size:28px;font-weight:700;color:var(--gray-900);}
+.stat-value.danger{color:var(--danger);}
+.stat-value.warning{color:var(--warning);}
+.stat-value.success{color:var(--success);}
+.stat-sub{font-size:12px;color:var(--gray-500);}
+
+/* ─── モーダル ─────────────────────────────── */
+.modal-overlay{
+  position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;
+  display:flex;align-items:center;justify-content:center;padding:20px;
+}
+.modal{background:#fff;border-radius:12px;padding:24px;max-width:500px;width:100%;max-height:90vh;overflow-y:auto;}
+.modal-title{font-size:16px;font-weight:700;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--gray-200);}
+.modal-footer{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;padding-top:12px;border-top:1px solid var(--gray-200);}
+
+/* ─── アラートバー ─────────────────────────────── */
+.alert{padding:10px 14px;border-radius:6px;font-size:13px;margin-bottom:12px;}
+.alert-info{background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;}
+.alert-danger{background:var(--danger-bg);color:#991b1b;border:1px solid var(--danger-border);}
+.alert-success{background:var(--success-bg);color:#14532d;border:1px solid #86efac;}
+
+/* ─── フィルタバー ─────────────────────────────── */
+.filter-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:16px;}
+.filter-bar input,.filter-bar select{width:auto;}
+
+/* ─── CSV Import UI ─────────────────────────────── */
+.drop-zone{
+  border:2px dashed var(--gray-300);border-radius:10px;padding:32px;
+  text-align:center;cursor:pointer;transition:all .2s;background:var(--gray-50);
+}
+.drop-zone:hover,.drop-zone.drag-over{border-color:var(--primary);background:#eff6ff;}
+.drop-zone-icon{font-size:40px;margin-bottom:8px;}
+
+/* ─── 通知パネル ─────────────────────────────── */
+.notif-panel{
+  position:fixed;top:var(--header-h);right:0;width:360px;background:#fff;
+  border-left:1px solid var(--gray-200);box-shadow:-4px 0 16px rgba(0,0,0,.08);
+  z-index:200;height:calc(100vh - var(--header-h));overflow-y:auto;
+  transform:translateX(100%);transition:transform .25s;
+}
+.notif-panel.open{transform:translateX(0);}
+.notif-item{padding:12px 16px;border-bottom:1px solid var(--gray-100);}
+.notif-item.unread{background:#faf5ff;}
+.notif-title{font-weight:600;font-size:13px;margin-bottom:2px;}
+.notif-msg{font-size:12px;color:var(--gray-500);}
+.notif-time{font-size:11px;color:var(--gray-400);margin-top:4px;}
+
+/* ─── ローディング ─────────────────────────────── */
+.loading{display:flex;align-items:center;justify-content:center;padding:40px;color:var(--gray-500);}
+.spinner{
+  width:32px;height:32px;border:3px solid var(--gray-200);
+  border-top-color:var(--primary);border-radius:50%;
+  animation:spin .8s linear infinite;margin-right:12px;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ─── タブ ─────────────────────────────── */
+.tabs{display:flex;gap:0;border-bottom:2px solid var(--gray-200);margin-bottom:16px;}
+.tab{padding:8px 16px;font-size:13px;cursor:pointer;color:var(--gray-500);border-bottom:2px solid transparent;margin-bottom:-2px;}
+.tab.active{color:var(--primary);border-bottom-color:var(--primary);font-weight:600;}
+
+/* ─── プログレスバー ─────────────────────────────── */
+.progress-bar{height:6px;background:var(--gray-200);border-radius:3px;overflow:hidden;}
+.progress-fill{height:100%;background:var(--primary);border-radius:3px;transition:width .3s;}
+
+/* ─── チェックボックス ─────────────────────────────── */
+.checkbox-wrap{display:flex;align-items:center;gap:8px;}
+input[type="checkbox"]{width:auto;cursor:pointer;}
+
+/* ─── トースト ─────────────────────────────── */
+#toast-container{position:fixed;bottom:20px;right:20px;z-index:9999;display:flex;flex-direction:column;gap:8px;}
+.toast{
+  padding:10px 16px;border-radius:8px;font-size:13px;font-weight:500;
+  box-shadow:0 4px 12px rgba(0,0,0,.15);min-width:240px;
+  animation:slide-in .3s ease-out;
+}
+.toast-success{background:#16a34a;color:#fff;}
+.toast-error{background:#dc2626;color:#fff;}
+.toast-info{background:#2563eb;color:#fff;}
+@keyframes slide-in{from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1}}
+</style>
+</head>
+<body>
+<div id="app">
+
+<!-- ── サイドバー ───────────────────────────── -->
+<nav id="sidebar">
+  <div class="sidebar-logo">
+    <div>勤怠管理</div>
+    <span>差分チェックシステム</span>
+  </div>
+  <div class="sidebar-nav">
+    <div class="nav-section">メイン</div>
+    <div class="nav-item active" data-page="dashboard" onclick="navigate('dashboard')">
+      <span class="nav-icon">📊</span>ダッシュボード
+    </div>
+    <div class="nav-item" data-page="punch" onclick="navigate('punch')">
+      <span class="nav-icon">👆</span>打刻
+    </div>
+    <div class="nav-section">勤怠管理</div>
+    <div class="nav-item" data-page="attendance" onclick="navigate('attendance')">
+      <span class="nav-icon">📋</span>勤怠一覧
+    </div>
+    <div class="nav-item" data-page="diffs" onclick="navigate('diffs')">
+      <span class="nav-icon">⚠️</span>差分確認
+    </div>
+    <div class="nav-item" data-page="approval" onclick="navigate('approval')">
+      <span class="nav-icon">✅</span>承認フロー
+    </div>
+    <div class="nav-section">データ</div>
+    <div class="nav-item" data-page="csv" onclick="navigate('csv')">
+      <span class="nav-icon">📂</span>CSV取込
+    </div>
+    <div class="nav-item" data-page="export" onclick="navigate('export')">
+      <span class="nav-icon">📤</span>エクスポート
+    </div>
+    <div class="nav-section admin-only" style="display:none">管理</div>
+    <div class="nav-item admin-only" data-page="users" onclick="navigate('users')" style="display:none">
+      <span class="nav-icon">👥</span>ユーザー管理
+    </div>
+    <div class="nav-item admin-only" data-page="audit" onclick="navigate('audit')" style="display:none">
+      <span class="nav-icon">📜</span>監査ログ
+    </div>
+  </div>
+  <div class="sidebar-footer" id="sidebar-user">
+    <div id="sb-username">-</div>
+    <div id="sb-role" style="font-size:11px;color:#64748b;"></div>
+    <button onclick="logout()" style="margin-top:8px;background:none;border:none;color:#94a3b8;font-size:12px;cursor:pointer;">ログアウト</button>
+  </div>
+</nav>
+
+<!-- ── メインエリア ───────────────────────────── -->
+<div id="main-wrap">
+  <header id="header">
+    <div class="header-left">
+      <div class="page-title" id="page-title">ダッシュボード</div>
+    </div>
+    <div class="header-right">
+      <button class="notif-btn" onclick="toggleNotifPanel()">
+        🔔
+        <span class="notif-badge" id="notif-count" style="display:none">0</span>
+      </button>
+      <div>
+        <div class="user-info" id="header-username">-</div>
+        <div class="user-role" id="header-role">-</div>
+      </div>
+    </div>
+  </header>
+
+  <main id="content">
+    <!-- ページごとにここにレンダリング -->
+  </main>
+</div>
+
+<!-- ── 通知パネル ───────────────────────────── -->
+<div class="notif-panel" id="notif-panel">
+  <div style="padding:12px 16px;border-bottom:1px solid var(--gray-200);display:flex;justify-content:space-between;align-items:center;">
+    <strong>通知</strong>
+    <button onclick="markAllRead()" style="font-size:12px;color:var(--primary);background:none;border:none;cursor:pointer;">全て既読</button>
+  </div>
+  <div id="notif-list"></div>
+</div>
+
+<!-- ── トースト ───────────────────────────── -->
+<div id="toast-container"></div>
+
+<!-- ── ログイン画面 ───────────────────────────── -->
+<div id="login-screen" style="position:fixed;inset:0;background:#fff;z-index:9000;display:flex;align-items:center;justify-content:center;">
+  <div style="width:360px;">
+    <div style="text-align:center;margin-bottom:28px;">
+      <div style="font-size:32px;margin-bottom:8px;">🕐</div>
+      <h1 style="font-size:20px;font-weight:700;color:var(--gray-900);">勤怠差分チェックシステム</h1>
+      <p style="font-size:13px;color:var(--gray-500);margin-top:4px;">人材派遣管理</p>
+    </div>
+    <div class="card" id="login-card">
+      <div class="form-group">
+        <label>メールアドレス</label>
+        <input type="email" id="login-email" placeholder="admin@example.com" onkeydown="if(event.key==='Enter')doLogin()">
+      </div>
+      <div class="form-group">
+        <label>パスワード</label>
+        <input type="password" id="login-password" placeholder="パスワード" onkeydown="if(event.key==='Enter')doLogin()">
+      </div>
+      <div id="login-error" style="display:none" class="alert alert-danger"></div>
+      <button class="btn btn-primary btn-lg" style="width:100%" onclick="doLogin()">ログイン</button>
+    </div>
+    <p style="text-align:center;margin-top:12px;font-size:12px;color:var(--gray-500);">
+      デモ: admin@example.com / admin1234
+    </p>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════
+// 状態管理
+// ══════════════════════════════════════════
+const state = {
+  token: localStorage.getItem('token'),
+  user: JSON.parse(localStorage.getItem('user') || 'null'),
+  currentPage: 'dashboard',
+  selectedAttendance: [],
+};
+const API = '';
+
+// ══════════════════════════════════════════
+// API ヘルパー
+// ══════════════════════════════════════════
+async function api(path, opts = {}) {
+  const headers = { 'Content-Type': 'application/json', ...opts.headers };
+  if (state.token) headers['Authorization'] = `Bearer ${state.token}`;
+  const res = await fetch(API + path, { ...opts, headers });
+  if (res.status === 401) { logout(); return null; }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || '不明なエラー');
+  }
+  if (res.status === 204) return null;
+  return res.json();
+}
+
+async function apiForm(path, formData) {
+  const headers = {};
+  if (state.token) headers['Authorization'] = `Bearer ${state.token}`;
+  const res = await fetch(API + path, { method: 'POST', headers, body: formData });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || '不明なエラー');
+  }
+  return res.json();
+}
+
+// ══════════════════════════════════════════
+// 認証
+// ══════════════════════════════════════════
+async function doLogin() {
+  const email = document.getElementById('login-email').value;
+  const pwd = document.getElementById('login-password').value;
+  const errEl = document.getElementById('login-error');
+  errEl.style.display = 'none';
+  try {
+    const form = new URLSearchParams({ username: email, password: pwd });
+    const res = await fetch(API + '/api/auth/token', { method: 'POST', body: form });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail); }
+    const data = await res.json();
+    state.token = data.access_token;
+    state.user = { id: data.user_id, name: data.name, role: data.role, site_id: data.site_id };
+    localStorage.setItem('token', state.token);
+    localStorage.setItem('user', JSON.stringify(state.user));
+    initApp();
+  } catch (e) {
+    errEl.textContent = e.message;
+    errEl.style.display = 'block';
+  }
+}
+
+function logout() {
+  localStorage.removeItem('token');
+  localStorage.removeItem('user');
+  location.reload();
+}
+
+function initApp() {
+  if (!state.token || !state.user) {
+    document.getElementById('login-screen').style.display = 'flex';
+    return;
+  }
+  document.getElementById('login-screen').style.display = 'none';
+
+  // UI初期化
+  document.getElementById('sb-username').textContent = state.user.name;
+  const roleMap = { admin: '管理者', site_manager: '現場責任者', staff: 'スタッフ' };
+  document.getElementById('sb-role').textContent = roleMap[state.user.role] || state.user.role;
+  document.getElementById('header-username').textContent = state.user.name;
+  document.getElementById('header-role').textContent = roleMap[state.user.role] || '';
+
+  // 管理者メニュー表示
+  if (state.user.role === 'admin') {
+    document.querySelectorAll('.admin-only').forEach(el => el.style.display = '');
+  }
+
+  navigate('dashboard');
+  loadNotifications();
+  setInterval(loadNotifications, 30000);
+}
+
+// ══════════════════════════════════════════
+// ルーティング
+// ══════════════════════════════════════════
+function navigate(page) {
+  state.currentPage = page;
+  document.querySelectorAll('.nav-item').forEach(el => {
+    el.classList.toggle('active', el.dataset.page === page);
+  });
+  const titles = {
+    dashboard: 'ダッシュボード', punch: '打刻', attendance: '勤怠一覧',
+    diffs: '差分確認', approval: '承認フロー', csv: 'CSV取込',
+    export: 'エクスポート', users: 'ユーザー管理', audit: '監査ログ',
+  };
+  document.getElementById('page-title').textContent = titles[page] || page;
+  const pages = {
+    dashboard: renderDashboard,
+    punch: renderPunch,
+    attendance: renderAttendance,
+    diffs: renderDiffs,
+    approval: renderApproval,
+    csv: renderCsv,
+    export: renderExport,
+    users: renderUsers,
+    audit: renderAudit,
+  };
+  const fn = pages[page];
+  if (fn) fn();
+}
+
+// ══════════════════════════════════════════
+// ダッシュボード
+// ══════════════════════════════════════════
+async function renderDashboard() {
+  const el = document.getElementById('content');
+  el.innerHTML = '<div class="loading"><div class="spinner"></div>読み込み中...</div>';
+  try {
+    const data = await api('/api/dashboard/summary');
+    el.innerHTML = `
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">今月の差分件数</div>
+          <div class="stat-value ${data.stats.diff_count_this_month > 0 ? 'danger' : 'success'}">${data.stats.diff_count_this_month}</div>
+          <div class="stat-sub">件</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">未処理差分</div>
+          <div class="stat-value ${data.stats.pending_diff_count > 0 ? 'danger' : 'success'}">${data.stats.pending_diff_count}</div>
+          <div class="stat-sub">件</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">承認待ち</div>
+          <div class="stat-value ${data.stats.pending_approval_count > 0 ? 'warning' : 'success'}">${data.stats.pending_approval_count}</div>
+          <div class="stat-sub">件</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">本日出勤</div>
+          <div class="stat-value success">${data.stats.today_in_count}</div>
+          <div class="stat-sub">名</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">本日退勤済</div>
+          <div class="stat-value">${data.stats.today_out_count}</div>
+          <div class="stat-sub">名</div>
+        </div>
+      </div>
+
+      ${data.stats.pending_diff_count > 0 ? `
+      <div class="alert alert-danger" style="margin-bottom:16px;cursor:pointer" onclick="navigate('diffs')">
+        ⚠️ <strong>未処理の差分が ${data.stats.pending_diff_count} 件あります</strong>　→ 差分確認へ
+      </div>` : ''}
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+        <div class="card">
+          <div class="card-title">📈 直近7日間の差分推移</div>
+          <canvas id="diff-chart" height="160"></canvas>
+        </div>
+        <div class="card">
+          <div class="card-title">🕐 本日の打刻状況 <span style="font-size:11px;font-weight:400;color:var(--gray-500)">${data.today}</span></div>
+          ${data.today_punches.length === 0
+            ? '<div style="color:var(--gray-500);text-align:center;padding:20px">本日の打刻はありません</div>'
+            : `<div style="max-height:300px;overflow-y:auto">
+                ${data.today_punches.map(p => `
+                  <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--gray-100)">
+                    <span>${p.user_name}</span>
+                    <span>
+                      <span class="badge ${p.punch_type === 'in' ? 'badge-site' : p.punch_type === 'out' ? 'badge-final' : 'badge-draft'}">${p.type_label}</span>
+                      <span style="margin-left:8px;color:var(--gray-700);font-weight:600">${p.punch_time}</span>
+                    </span>
+                  </div>
+                `).join('')}
+              </div>`
+          }
+        </div>
+      </div>
+    `;
+    // グラフ描画
+    const ctx = document.getElementById('diff-chart').getContext('2d');
+    new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: data.weekly_diff_trend.map(d => d.day),
+        datasets: [{
+          label: '差分件数',
+          data: data.weekly_diff_trend.map(d => d.diff_count),
+          backgroundColor: data.weekly_diff_trend.map(d => d.diff_count > 0 ? '#fca5a5' : '#bbf7d0'),
+          borderColor: data.weekly_diff_trend.map(d => d.diff_count > 0 ? '#dc2626' : '#16a34a'),
+          borderWidth: 1, borderRadius: 4,
+        }]
+      },
+      options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+    });
+  } catch (e) {
+    el.innerHTML = `<div class="alert alert-danger">${e.message}</div>`;
+  }
+}
+
+// ══════════════════════════════════════════
+// 打刻
+// ══════════════════════════════════════════
+let punchClock;
+async function renderPunch() {
+  const el = document.getElementById('content');
+  el.innerHTML = `
+    <div class="punch-section">
+      <div class="punch-time" id="punch-clock">--:--:--</div>
+      <div class="punch-date" id="punch-date"></div>
+      <div id="punch-status-bar" class="punch-status status-not_started">読み込み中...</div>
+      <div class="punch-grid">
+        <button class="punch-btn punch-btn-in" id="btn-in" onclick="doPunch('in')">
+          <span class="punch-btn-icon">🌅</span>出勤
+        </button>
+        <button class="punch-btn punch-btn-out" id="btn-out" onclick="doPunch('out')">
+          <span class="punch-btn-icon">🌆</span>退勤
+        </button>
+        <button class="punch-btn punch-btn-break" id="btn-break-start" onclick="doPunch('break_start')">
+          <span class="punch-btn-icon">☕</span>休憩開始
+        </button>
+        <button class="punch-btn punch-btn-break" id="btn-break-end" onclick="doPunch('break_end')">
+          <span class="punch-btn-icon">▶️</span>休憩終了
+        </button>
+      </div>
+      <div class="card punch-today-list">
+        <div class="card-title">📋 本日の打刻履歴</div>
+        <div id="today-punch-list"><div class="loading"><div class="spinner"></div></div></div>
+      </div>
+    </div>
+  `;
+  startClock();
+  await refreshPunchStatus();
+  await loadTodayPunches();
+}
+
+function startClock() {
+  if (punchClock) clearInterval(punchClock);
+  const update = () => {
+    const now = new Date();
+    const el = document.getElementById('punch-clock');
+    const de = document.getElementById('punch-date');
+    if (!el) { clearInterval(punchClock); return; }
+    el.textContent = now.toLocaleTimeString('ja-JP', { hour12: false });
+    de.textContent = now.toLocaleDateString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
+  };
+  update();
+  punchClock = setInterval(update, 1000);
+}
+
+async function refreshPunchStatus() {
+  try {
+    const data = await api('/api/punch/status');
+    const bar = document.getElementById('punch-status-bar');
+    const statusMap = {
+      working: ['status-working', '✅ 出勤中'],
+      not_started: ['status-not_started', '⏸ 未打刻'],
+      on_break: ['status-on_break', '☕ 休憩中'],
+      done: ['status-done', '🏁 退勤済み'],
+    };
+    const [cls, label] = statusMap[data.status] || ['status-not_started', '不明'];
+    if (bar) {
+      bar.className = `punch-status ${cls}`;
+      bar.textContent = label;
+    }
+    // ボタン制御（次のアクションに応じて有効化）
+    const btnMap = { in: 'btn-in', out: 'btn-out', break_start: 'btn-break-start', break_end: 'btn-break-end' };
+    ['in', 'out', 'break_start', 'break_end'].forEach(t => {
+      const btn = document.getElementById(btnMap[t]);
+      if (btn) btn.disabled = (data.next_action !== t && data.next_action !== null) || data.status === 'done';
+    });
+  } catch (e) {}
+}
+
+async function loadTodayPunches() {
+  try {
+    const punches = await api('/api/punch/today');
+    const el = document.getElementById('today-punch-list');
+    if (!el) return;
+    if (!punches || punches.length === 0) {
+      el.innerHTML = '<div style="color:var(--gray-500);text-align:center;padding:16px">本日の打刻記録はありません</div>';
+      return;
+    }
+    const labels = { in: '出勤', out: '退勤', break_start: '休憩開始', break_end: '休憩終了' };
+    el.innerHTML = punches.map(p => `
+      <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--gray-100)">
+        <span class="badge ${p.punch_type === 'in' ? 'badge-site' : p.punch_type === 'out' ? 'badge-final' : 'badge-draft'}">${labels[p.punch_type] || p.punch_type}</span>
+        <strong>${p.punch_time}</strong>
+      </div>
+    `).join('');
+  } catch (e) {}
+}
+
+async function doPunch(type) {
+  const labels = { in: '出勤', out: '退勤', break_start: '休憩開始', break_end: '休憩終了' };
+  try {
+    let lat = null, lng = null;
+    // GPS取得（任意）
+    try {
+      const pos = await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { timeout: 3000 }));
+      lat = pos.coords.latitude; lng = pos.coords.longitude;
+    } catch (e) {}
+
+    const data = await api('/api/punch', {
+      method: 'POST',
+      body: JSON.stringify({ punch_type: type, latitude: lat, longitude: lng }),
+    });
+    toast(data.message, 'success');
+    await refreshPunchStatus();
+    await loadTodayPunches();
+  } catch (e) {
+    toast(`${labels[type]}打刻エラー: ${e.message}`, 'error');
+  }
+}
+
+// ══════════════════════════════════════════
+// 勤怠一覧
+// ══════════════════════════════════════════
+async function renderAttendance() {
+  const el = document.getElementById('content');
+  const ym = new Date().toISOString().slice(0, 7);
+  el.innerHTML = `
+    <div class="filter-bar">
+      <input type="month" id="att-ym" value="${ym}" onchange="loadAttendance()">
+      <label class="checkbox-wrap">
+        <input type="checkbox" id="att-diff-only" onchange="loadAttendance()">
+        差分のみ表示
+      </label>
+      <button class="btn btn-secondary btn-sm" onclick="loadAttendance()">🔄 更新</button>
+    </div>
+    <div class="card">
+      <div id="att-table-wrap"><div class="loading"><div class="spinner"></div>読み込み中...</div></div>
+    </div>
+  `;
+  await loadAttendance();
+}
+
+async function loadAttendance() {
+  const ym = document.getElementById('att-ym')?.value || new Date().toISOString().slice(0, 7);
+  const diffOnly = document.getElementById('att-diff-only')?.checked || false;
+  const wrap = document.getElementById('att-table-wrap');
+  if (!wrap) return;
+  wrap.innerHTML = '<div class="loading"><div class="spinner"></div>読み込み中...</div>';
+  try {
+    const records = await api(`/api/attendance?year_month=${ym}${diffOnly ? '&has_diff_only=true' : ''}`);
+    if (!records || records.length === 0) {
+      wrap.innerHTML = '<div style="text-align:center;padding:24px;color:var(--gray-500)">該当する勤怠データがありません</div>';
+      return;
+    }
+    const appStatusLabel = {
+      draft: '<span class="badge badge-draft">未承認</span>',
+      site_approved: '<span class="badge badge-site">現場承認済</span>',
+      hq_approved: '<span class="badge badge-hq">本社承認済</span>',
+      finalized: '<span class="badge badge-final">確定</span>',
+    };
+    const diffTypeLabel = { late_in: '遅刻', early_out: '早退', missing_in: '出勤欠損', missing_out: '退勤欠損', break_diff: '休憩差異', overtime: '残業' };
+    wrap.innerHTML = `
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>日付</th><th>氏名</th>
+              <th>出勤</th><th>退勤</th><th>予定出勤</th><th>予定退勤</th>
+              <th>休憩</th><th>実労働</th>
+              <th>差分</th><th>承認状態</th><th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${records.map(r => `
+              <tr class="${r.has_diff ? 'diff-row' : ''}">
+                <td style="white-space:nowrap">${r.work_date}</td>
+                <td>${r.user_name}${r.employee_code ? `<br><span style="font-size:11px;color:var(--gray-500)">${r.employee_code}</span>` : ''}</td>
+                <td style="font-weight:${r.has_diff ? '600' : '400'};color:${r.actual_in ? 'inherit' : 'var(--danger)'}">
+                  ${r.actual_in || '<span style="color:var(--danger)">欠損</span>'}
+                </td>
+                <td style="font-weight:${r.has_diff ? '600' : '400'};color:${r.actual_out ? 'inherit' : 'var(--danger)'}">
+                  ${r.actual_out || '<span style="color:var(--danger)">欠損</span>'}
+                </td>
+                <td style="color:var(--gray-500)">${r.scheduled_in || '-'}</td>
+                <td style="color:var(--gray-500)">${r.scheduled_out || '-'}</td>
+                <td>${r.actual_break_minutes}分</td>
+                <td>${Math.floor(r.actual_work_minutes/60)}h${r.actual_work_minutes%60}m</td>
+                <td>
+                  ${r.has_diff
+                    ? r.diffs.map(d => `<span class="diff-tag diff-tag-${d.diff_type}">${diffTypeLabel[d.diff_type] || d.diff_type} ${d.diff_minutes > 0 ? `${d.diff_minutes}分` : ''}</span>`).join('')
+                    : '<span style="color:var(--success)">✓ 正常</span>'
+                  }
+                </td>
+                <td>${appStatusLabel[r.approval_status] || r.approval_status}${r.is_locked ? ' <span class="badge badge-locked">🔒</span>' : ''}</td>
+                <td>
+                  <button class="btn btn-secondary btn-sm" onclick="showAttendanceDetail(${r.id})">詳細</button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  } catch (e) {
+    wrap.innerHTML = `<div class="alert alert-danger">${e.message}</div>`;
+  }
+}
+
+// ══════════════════════════════════════════
+// 差分確認
+// ══════════════════════════════════════════
+async function renderDiffs() {
+  const el = document.getElementById('content');
+  const ym = new Date().toISOString().slice(0, 7);
+  el.innerHTML = `
+    <div class="alert alert-info">
+      ⚠️ 差分は<strong>5分以上のズレ</strong>・<strong>打刻欠損</strong>・<strong>休憩時間差異</strong>を自動検知します。
+      赤字の行が要対応です。
+    </div>
+    <div class="filter-bar">
+      <input type="month" id="diff-ym" value="${ym}" onchange="loadDiffs()">
+      <button class="btn btn-secondary btn-sm" onclick="loadDiffs()">🔄 更新</button>
+    </div>
+    <div class="card">
+      <div id="diff-table-wrap"><div class="loading"><div class="spinner"></div>読み込み中...</div></div>
+    </div>
+  `;
+  await loadDiffs();
+}
+
+async function loadDiffs() {
+  const ym = document.getElementById('diff-ym')?.value || new Date().toISOString().slice(0, 7);
+  const wrap = document.getElementById('diff-table-wrap');
+  if (!wrap) return;
+  wrap.innerHTML = '<div class="loading"><div class="spinner"></div>読み込み中...</div>';
+  try {
+    const records = await api(`/api/attendance?year_month=${ym}&has_diff_only=true`);
+    if (!records || records.length === 0) {
+      wrap.innerHTML = `<div style="text-align:center;padding:32px">
+        <div style="font-size:40px;margin-bottom:8px">✅</div>
+        <div style="color:var(--success);font-weight:600">差分なし</div>
+        <div style="color:var(--gray-500);font-size:13px;margin-top:4px">全ての勤怠が正常です</div>
+      </div>`;
+      return;
+    }
+    const diffTypeLabel = { late_in: '遅刻', early_out: '早退', missing_in: '出勤欠損', missing_out: '退勤欠損', break_diff: '休憩差異', overtime: '残業' };
+    const diffStatusLabel = { pending: '未処理', corrected: '修正済', approved: '承認済', commented: 'コメント済' };
+    wrap.innerHTML = `
+      <div style="margin-bottom:12px;color:var(--danger);font-weight:600">
+        ⚠️ ${records.length} 件の差分が検知されました
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr><th>日付</th><th>氏名</th><th>差分種別</th><th>詳細</th><th>状態</th><th>操作</th></tr>
+          </thead>
+          <tbody>
+            ${records.flatMap(r => r.diffs.map(d => `
+              <tr class="diff-row">
+                <td style="white-space:nowrap">${r.work_date}</td>
+                <td>${r.user_name}</td>
+                <td><span class="diff-tag diff-tag-${d.diff_type}">${diffTypeLabel[d.diff_type] || d.diff_type}</span></td>
+                <td style="color:var(--danger);font-size:12px">${d.description}</td>
+                <td><span class="diff-tag diff-tag-${d.status}">${diffStatusLabel[d.status] || d.status}</span></td>
+                <td>
+                  <button class="btn btn-sm" style="background:#fff;border:1px solid var(--danger);color:var(--danger)"
+                    onclick="showDiffAction(${r.id}, ${d.id}, '${d.description}')">対応</button>
+                </td>
+              </tr>
+            `)).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  } catch (e) {
+    wrap.innerHTML = `<div class="alert alert-danger">${e.message}</div>`;
+  }
+}
+
+function showDiffAction(attId, diffId, desc) {
+  showModal(`
+    <div class="modal-title">⚠️ 差分対応</div>
+    <div class="alert alert-danger" style="margin-bottom:12px">${desc}</div>
+    <div class="tabs">
+      <div class="tab active" onclick="switchDiffTab('correct')">修正</div>
+      <div class="tab" onclick="switchDiffTab('approve')">承認</div>
+      <div class="tab" onclick="switchDiffTab('comment')">コメント</div>
+    </div>
+    <div id="diff-tab-correct">
+      <div class="form-group">
+        <label>修正値（例: 09:15）</label>
+        <input type="text" id="diff-correction" placeholder="修正後の時刻">
+      </div>
+      <div class="form-group">
+        <label>修正理由</label>
+        <textarea id="diff-comment-c" placeholder="修正理由を入力してください"></textarea>
+      </div>
+    </div>
+    <div id="diff-tab-approve" style="display:none">
+      <div class="form-group">
+        <label>承認コメント（任意）</label>
+        <textarea id="diff-comment-a" placeholder="承認理由や備考を入力してください"></textarea>
+      </div>
+    </div>
+    <div id="diff-tab-comment" style="display:none">
+      <div class="form-group">
+        <label>コメント（必須）</label>
+        <textarea id="diff-comment-m" placeholder="差分理由や状況を記録してください"></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal()">キャンセル</button>
+      <button class="btn btn-primary" onclick="submitDiffAction(${attId}, ${diffId})">記録する</button>
+    </div>
+  `);
+}
+
+let currentDiffTab = 'correct';
+function switchDiffTab(tab) {
+  currentDiffTab = tab;
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    t.classList.toggle('active', ['correct','approve','comment'][i] === tab);
+  });
+  ['correct','approve','comment'].forEach(t => {
+    const el = document.getElementById(`diff-tab-${t}`);
+    if (el) el.style.display = t === tab ? 'block' : 'none';
+  });
+}
+
+async function submitDiffAction(attId, diffId) {
+  const actionMap = { correct: 'correct', approve: 'approve', comment: 'comment' };
+  const action = actionMap[currentDiffTab];
+  const body = { action };
+  if (action === 'correct') {
+    body.correction_value = document.getElementById('diff-correction')?.value;
+    body.comment = document.getElementById('diff-comment-c')?.value;
+  } else if (action === 'approve') {
+    body.comment = document.getElementById('diff-comment-a')?.value;
+  } else {
+    body.comment = document.getElementById('diff-comment-m')?.value;
+  }
+  try {
+    await api(`/api/attendance/${attId}/diff/${diffId}`, { method: 'PATCH', body: JSON.stringify(body) });
+    closeModal();
+    toast('差分対応を記録しました', 'success');
+    loadDiffs();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+// ══════════════════════════════════════════
+// 承認フロー
+// ══════════════════════════════════════════
+async function renderApproval() {
+  const el = document.getElementById('content');
+  const ym = new Date().toISOString().slice(0, 7);
+  el.innerHTML = `
+    <div class="alert alert-info">現場責任者 → 本社 → 確定 の承認フローです。一括操作が可能です。</div>
+    <div class="filter-bar">
+      <input type="month" id="appr-ym" value="${ym}" onchange="loadApproval()">
+      <select id="appr-status" onchange="loadApproval()">
+        <option value="">全てのステータス</option>
+        <option value="draft">未承認</option>
+        <option value="site_approved">現場承認済</option>
+        <option value="hq_approved">本社承認済</option>
+        <option value="finalized">確定済み</option>
+      </select>
+      <button class="btn btn-secondary btn-sm" onclick="loadApproval()">🔄 更新</button>
+    </div>
+    <div style="display:flex;gap:8px;margin-bottom:12px" id="bulk-actions">
+      ${state.user.role !== 'staff' ? `
+        <button class="btn btn-primary btn-sm" onclick="bulkApprove('site')">現場一括承認</button>
+        ${state.user.role === 'admin' ? `
+          <button class="btn btn-secondary btn-sm" onclick="bulkApprove('hq')">本社一括承認</button>
+          <button class="btn btn-success btn-sm" onclick="bulkApprove('finalize')">一括確定</button>
+          <button class="btn btn-sm" style="background:#fff7ed;color:#ea580c;border:1px solid #fdba74" onclick="showMonthClose()">月末締め 🔒</button>
+        ` : ''}
+      ` : ''}
+    </div>
+    <div class="card">
+      <div id="appr-table-wrap"><div class="loading"><div class="spinner"></div>読み込み中...</div></div>
+    </div>
+  `;
+  await loadApproval();
+}
+
+let approvalRecords = [];
+async function loadApproval() {
+  const ym = document.getElementById('appr-ym')?.value || new Date().toISOString().slice(0, 7);
+  const status = document.getElementById('appr-status')?.value || '';
+  const wrap = document.getElementById('appr-table-wrap');
+  if (!wrap) return;
+  wrap.innerHTML = '<div class="loading"><div class="spinner"></div>読み込み中...</div>';
+  try {
+    let url = `/api/attendance?year_month=${ym}`;
+    if (status) url += `&approval_status=${status}`;
+    approvalRecords = await api(url) || [];
+    const appStatusLabel = {
+      draft: '<span class="badge badge-draft">未承認</span>',
+      site_approved: '<span class="badge badge-site">現場承認済</span>',
+      hq_approved: '<span class="badge badge-hq">本社承認済</span>',
+      finalized: '<span class="badge badge-final">確定</span>',
+    };
+    wrap.innerHTML = approvalRecords.length === 0
+      ? '<div style="text-align:center;padding:24px;color:var(--gray-500)">対象データがありません</div>'
+      : `<div class="tbl-wrap"><table>
+          <thead><tr>
+            <th><input type="checkbox" id="chk-all" onchange="toggleAllCheck()"></th>
+            <th>日付</th><th>氏名</th><th>実績</th><th>差分</th><th>承認状態</th><th>操作</th>
+          </tr></thead>
+          <tbody>
+            ${approvalRecords.map(r => `
+              <tr class="${r.has_diff ? 'diff-row' : ''}">
+                <td><input type="checkbox" class="row-chk" data-id="${r.id}" ${r.is_locked ? 'disabled' : ''}></td>
+                <td>${r.work_date}</td>
+                <td>${r.user_name}</td>
+                <td>${r.actual_in || '-'} ～ ${r.actual_out || '-'}</td>
+                <td>${r.has_diff ? `<span class="diff-badge">⚠️ ${r.diff_count}件</span>` : '<span style="color:var(--success)">✓</span>'}</td>
+                <td>${appStatusLabel[r.approval_status] || r.approval_status}${r.is_locked ? ' <span class="badge badge-locked">🔒</span>' : ''}</td>
+                <td>
+                  <button class="btn btn-secondary btn-sm" onclick="showHistory(${r.id})">履歴</button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table></div>`;
+  } catch (e) {
+    wrap.innerHTML = `<div class="alert alert-danger">${e.message}</div>`;
+  }
+}
+
+function toggleAllCheck() {
+  const all = document.getElementById('chk-all').checked;
+  document.querySelectorAll('.row-chk:not(:disabled)').forEach(c => c.checked = all);
+}
+
+function getCheckedIds() {
+  return [...document.querySelectorAll('.row-chk:checked')].map(c => parseInt(c.dataset.id));
+}
+
+async function bulkApprove(type) {
+  const ids = getCheckedIds();
+  if (!ids.length) { toast('対象を選択してください', 'error'); return; }
+  const endpointMap = { site: '/api/approval/site-approve', hq: '/api/approval/hq-approve', finalize: '/api/approval/finalize' };
+  const labelMap = { site: '現場承認', hq: '本社承認', finalize: '確定' };
+  try {
+    const data = await api(endpointMap[type], { method: 'POST', body: JSON.stringify({ attendance_ids: ids }) });
+    toast(data.message, 'success');
+    loadApproval();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+async function showHistory(attId) {
+  try {
+    const hist = await api(`/api/approval/${attId}/history`);
+    showModal(`
+      <div class="modal-title">📜 承認履歴</div>
+      ${hist.length === 0
+        ? '<div style="color:var(--gray-500);text-align:center;padding:16px">履歴がありません</div>'
+        : hist.map(h => `
+          <div style="padding:10px 0;border-bottom:1px solid var(--gray-100)">
+            <div style="display:flex;justify-content:space-between">
+              <strong>${h.action_label}</strong>
+              <span style="font-size:12px;color:var(--gray-500)">${h.created_at}</span>
+            </div>
+            <div style="font-size:13px;color:var(--gray-700)">👤 ${h.approver_name}（${h.approver_role}）</div>
+            ${h.comment ? `<div style="font-size:12px;color:var(--gray-500);margin-top:4px">💬 ${h.comment}</div>` : ''}
+          </div>
+        `).join('')
+      }
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal()">閉じる</button>
+      </div>
+    `);
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+function showMonthClose() {
+  const ym = document.getElementById('appr-ym')?.value || new Date().toISOString().slice(0, 7);
+  showModal(`
+    <div class="modal-title">🔒 月末締め処理</div>
+    <div class="alert alert-danger">⚠️ 締め処理後はデータがロックされます。修正は管理者のみ可能です。</div>
+    <div class="form-group">
+      <label>対象年月</label>
+      <input type="month" id="close-ym" value="${ym}">
+    </div>
+    <div class="form-group">
+      <label>現場ID</label>
+      <input type="number" id="close-site" placeholder="現場IDを入力">
+    </div>
+    <div class="form-group">
+      <label>備考（任意）</label>
+      <textarea id="close-note" placeholder="締め理由等を入力"></textarea>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal()">キャンセル</button>
+      <button class="btn btn-danger" onclick="doMonthClose()">締め処理実行</button>
+    </div>
+  `);
+}
+
+async function doMonthClose() {
+  const ym = document.getElementById('close-ym').value;
+  const site_id = parseInt(document.getElementById('close-site').value);
+  const note = document.getElementById('close-note').value;
+  if (!site_id) { toast('現場IDを入力してください', 'error'); return; }
+  try {
+    const data = await api('/api/approval/month-close', {
+      method: 'POST',
+      body: JSON.stringify({ site_id, year_month: ym, note }),
+    });
+    closeModal();
+    toast(data.message, 'success');
+    loadApproval();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// ══════════════════════════════════════════
+// CSV取込
+// ══════════════════════════════════════════
+async function renderCsv() {
+  const el = document.getElementById('content');
+  el.innerHTML = `
+    <div class="tabs">
+      <div class="tab active" onclick="showCsvTab('upload')">アップロード</div>
+      <div class="tab" onclick="showCsvTab('jobs')">インポート履歴</div>
+      <div class="tab" onclick="showCsvTab('templates')">テンプレート管理</div>
+    </div>
+    <div id="csv-upload-tab">
+      <div class="card">
+        <div class="card-title">📂 CSVファイルアップロード</div>
+        <div class="alert alert-info">
+          複数フォーマット対応・カラム自動検出対応<br>
+          社員番号・日付・出勤時刻・退勤時刻のカラムが必要です
+        </div>
+        <div class="form-group">
+          <label>企業ID</label>
+          <input type="number" id="csv-company-id" value="1" placeholder="1">
+        </div>
+        <div class="form-group">
+          <label>テンプレート（任意 - 指定なしで自動検出）</label>
+          <select id="csv-template-id">
+            <option value="">自動検出</option>
+          </select>
+        </div>
+        <div class="drop-zone" id="drop-zone" onclick="document.getElementById('csv-file').click()"
+          ondragover="event.preventDefault();this.classList.add('drag-over')"
+          ondragleave="this.classList.remove('drag-over')"
+          ondrop="handleDrop(event)">
+          <div class="drop-zone-icon">📄</div>
+          <div style="font-weight:600">CSVファイルをここにドロップ</div>
+          <div style="font-size:12px;color:var(--gray-500);margin-top:4px">またはクリックして選択</div>
+        </div>
+        <input type="file" id="csv-file" accept=".csv" style="display:none" onchange="handleFileSelect(this)">
+        <div id="csv-upload-status" style="margin-top:12px"></div>
+      </div>
+    </div>
+    <div id="csv-jobs-tab" style="display:none">
+      <div class="card">
+        <div id="csv-jobs-list"><div class="loading"><div class="spinner"></div>読み込み中...</div></div>
+      </div>
+    </div>
+    <div id="csv-templates-tab" style="display:none">
+      <div class="card">
+        <div class="card-title">テンプレート一覧</div>
+        <div id="csv-templates-list"><div class="loading"><div class="spinner"></div></div></div>
+      </div>
+    </div>
+  `;
+  loadCsvTemplates();
+}
+
+function showCsvTab(tab) {
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    t.classList.toggle('active', ['upload','jobs','templates'][i] === tab);
+  });
+  ['upload','jobs','templates'].forEach(t => {
+    const el = document.getElementById(`csv-${t}-tab`);
+    if (el) el.style.display = t === tab ? 'block' : 'none';
+  });
+  if (tab === 'jobs') loadCsvJobs();
+  if (tab === 'templates') loadCsvTemplates();
+}
+
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('drop-zone').classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) uploadCsv(file);
+}
+
+function handleFileSelect(input) {
+  if (input.files[0]) uploadCsv(input.files[0]);
+}
+
+async function uploadCsv(file) {
+  const statusEl = document.getElementById('csv-upload-status');
+  statusEl.innerHTML = `<div class="alert alert-info">⏳ ${file.name} をアップロード中...</div>`;
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('company_id', document.getElementById('csv-company-id').value || '1');
+  const tmplId = document.getElementById('csv-template-id').value;
+  if (tmplId) formData.append('template_id', tmplId);
+  try {
+    const data = await apiForm('/api/csv/upload', formData);
+    statusEl.innerHTML = `
+      <div class="alert alert-success">✅ アップロード完了！バックグラウンドで処理中です</div>
+      <div class="progress-bar"><div class="progress-fill" id="upload-progress" style="width:0%"></div></div>
+    `;
+    pollJobStatus(data.job_id);
+  } catch (e) {
+    statusEl.innerHTML = `<div class="alert alert-danger">❌ ${e.message}</div>`;
+  }
+}
+
+async function pollJobStatus(jobId) {
+  const poll = async () => {
+    try {
+      const job = await api(`/api/csv/jobs/${jobId}`);
+      const bar = document.getElementById('upload-progress');
+      if (bar) bar.style.width = job.progress + '%';
+      const statusEl = document.getElementById('csv-upload-status');
+      if (job.status === 'done') {
+        if (statusEl) statusEl.innerHTML = `<div class="alert alert-success">✅ インポート完了 ${job.processed_rows}件処理</div>`;
+      } else if (job.status === 'partial') {
+        const errHtml = job.errors.map(e => `<div style="font-size:12px;color:var(--danger)">• ${e}</div>`).join('');
+        if (statusEl) statusEl.innerHTML = `
+          <div class="alert alert-danger">⚠️ 一部エラー: ${job.processed_rows}件成功 / ${job.error_rows}件失敗</div>
+          ${errHtml}
+        `;
+      } else if (job.status === 'failed') {
+        if (statusEl) statusEl.innerHTML = `<div class="alert alert-danger">❌ インポート失敗: ${job.errors[0] || '不明なエラー'}</div>`;
+      } else {
+        setTimeout(poll, 2000);
+      }
+    } catch (e) {}
+  };
+  poll();
+}
+
+async function loadCsvJobs() {
+  const el = document.getElementById('csv-jobs-list');
+  if (!el) return;
+  try {
+    const jobs = await api('/api/csv/jobs');
+    el.innerHTML = jobs.length === 0
+      ? '<div style="text-align:center;padding:16px;color:var(--gray-500)">インポート履歴がありません</div>'
+      : `<div class="tbl-wrap"><table>
+          <thead><tr><th>ID</th><th>ファイル名</th><th>状態</th><th>件数</th><th>エラー</th><th>日時</th></tr></thead>
+          <tbody>
+            ${jobs.map(j => `
+              <tr>
+                <td>${j.id}</td><td>${j.filename}</td>
+                <td><span class="badge ${j.status === 'done' ? 'badge-final' : j.status === 'failed' ? '' : 'badge-site'}"
+                  style="${j.status === 'failed' ? 'background:var(--danger-bg);color:var(--danger)' : ''}">${j.status}</span></td>
+                <td>${j.total_rows}件</td>
+                <td style="${j.error_rows > 0 ? 'color:var(--danger);font-weight:600' : ''}">${j.error_rows}件</td>
+                <td style="font-size:12px">${j.created_at}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table></div>`;
+  } catch (e) {
+    el.innerHTML = `<div class="alert alert-danger">${e.message}</div>`;
+  }
+}
+
+async function loadCsvTemplates() {
+  const el = document.getElementById('csv-templates-list');
+  const sel = document.getElementById('csv-template-id');
+  try {
+    const templates = await api('/api/csv/templates');
+    if (sel) {
+      sel.innerHTML = '<option value="">自動検出</option>' +
+        templates.map(t => `<option value="${t.id}">${t.name}${t.is_default ? ' (デフォルト)' : ''}</option>`).join('');
+    }
+    if (el) {
+      el.innerHTML = templates.length === 0
+        ? '<div style="color:var(--gray-500)">テンプレートがありません</div>'
+        : templates.map(t => `
+          <div style="padding:10px 0;border-bottom:1px solid var(--gray-100)">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <strong>${t.name}</strong>
+              ${t.is_default ? '<span class="badge badge-final">デフォルト</span>' : ''}
+            </div>
+            <div style="font-size:12px;color:var(--gray-500)">
+              文字コード: ${t.encoding} | 区切り: ${t.delimiter} | 日付形式: ${t.date_format}
+            </div>
+          </div>
+        `).join('');
+    }
+  } catch (e) {}
+}
+
+// ══════════════════════════════════════════
+// エクスポート
+// ══════════════════════════════════════════
+function renderExport() {
+  const ym = new Date().toISOString().slice(0, 7);
+  document.getElementById('content').innerHTML = `
+    <div class="card" style="max-width:480px">
+      <div class="card-title">📤 勤怠データエクスポート</div>
+      <div class="form-group">
+        <label>対象年月</label>
+        <input type="month" id="exp-ym" value="${ym}">
+      </div>
+      <div class="form-group">
+        <label>フォーマット</label>
+        <select id="exp-format">
+          <option value="standard">標準フォーマット（日次明細）</option>
+          <option value="payroll">給与ソフト向け（月次集計）</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>現場ID（任意 - 空で全現場）</label>
+        <input type="number" id="exp-site" placeholder="例: 1">
+      </div>
+      <button class="btn btn-primary" onclick="doExport()">📥 CSVダウンロード</button>
+    </div>
+  `;
+}
+
+async function doExport() {
+  const ym = document.getElementById('exp-ym').value;
+  const fmt = document.getElementById('exp-format').value;
+  const site = document.getElementById('exp-site').value;
+  let url = `/api/export/attendance?year_month=${ym}&format=${fmt}`;
+  if (site) url += `&site_id=${site}`;
+  const headers = { Authorization: `Bearer ${state.token}` };
+  try {
+    const res = await fetch(API + url, { headers });
+    if (!res.ok) throw new Error('エクスポートエラー');
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `attendance_${ym}_${fmt}.csv`;
+    a.click();
+    toast('CSVをダウンロードしました', 'success');
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+// ══════════════════════════════════════════
+// ユーザー管理
+// ══════════════════════════════════════════
+async function renderUsers() {
+  const el = document.getElementById('content');
+  el.innerHTML = `
+    <div style="display:flex;justify-content:flex-end;margin-bottom:12px">
+      <button class="btn btn-primary btn-sm" onclick="showCreateUser()">＋ ユーザー追加</button>
+    </div>
+    <div class="card">
+      <div id="users-list"><div class="loading"><div class="spinner"></div></div></div>
+    </div>
+  `;
+  await loadUsers();
+}
+
+async function loadUsers() {
+  const el = document.getElementById('users-list');
+  try {
+    const users = await api('/api/users');
+    const roleLabel = { admin: '管理者', site_manager: '現場責任者', staff: 'スタッフ' };
+    el.innerHTML = `<div class="tbl-wrap"><table>
+      <thead><tr><th>ID</th><th>氏名</th><th>メール</th><th>社員番号</th><th>ロール</th><th>現場ID</th></tr></thead>
+      <tbody>
+        ${users.map(u => `
+          <tr>
+            <td>${u.id}</td><td>${u.name}</td><td>${u.email}</td>
+            <td>${u.employee_code || '-'}</td>
+            <td><span class="badge ${u.role === 'admin' ? 'badge-hq' : u.role === 'site_manager' ? 'badge-site' : 'badge-draft'}">${roleLabel[u.role] || u.role}</span></td>
+            <td>${u.site_id || '-'}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table></div>`;
+  } catch (e) {
+    el.innerHTML = `<div class="alert alert-danger">${e.message}</div>`;
+  }
+}
+
+function showCreateUser() {
+  showModal(`
+    <div class="modal-title">👤 ユーザー追加</div>
+    <div class="form-group"><label>氏名</label><input id="nu-name" type="text" placeholder="山田 太郎"></div>
+    <div class="form-group"><label>メールアドレス</label><input id="nu-email" type="email" placeholder="yamada@example.com"></div>
+    <div class="form-group"><label>パスワード</label><input id="nu-pass" type="password"></div>
+    <div class="form-group"><label>社員番号</label><input id="nu-code" type="text" placeholder="EMP001"></div>
+    <div class="form-group"><label>ロール</label>
+      <select id="nu-role"><option value="staff">スタッフ</option><option value="site_manager">現場責任者</option><option value="admin">管理者</option></select>
+    </div>
+    <div class="form-group"><label>現場ID</label><input id="nu-site" type="number" placeholder="1"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal()">キャンセル</button>
+      <button class="btn btn-primary" onclick="createUser()">作成</button>
+    </div>
+  `);
+}
+
+async function createUser() {
+  const body = {
+    name: document.getElementById('nu-name').value,
+    email: document.getElementById('nu-email').value,
+    password: document.getElementById('nu-pass').value,
+    employee_code: document.getElementById('nu-code').value,
+    role: document.getElementById('nu-role').value,
+    site_id: parseInt(document.getElementById('nu-site').value) || null,
+  };
+  try {
+    await api('/api/users', { method: 'POST', body: JSON.stringify(body) });
+    closeModal(); toast('ユーザーを作成しました', 'success'); loadUsers();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// ══════════════════════════════════════════
+// 監査ログ
+// ══════════════════════════════════════════
+async function renderAudit() {
+  const el = document.getElementById('content');
+  el.innerHTML = `
+    <div style="display:flex;justify-content:flex-end;margin-bottom:12px">
+      <button class="btn btn-secondary btn-sm" onclick="triggerBackup()">💾 手動バックアップ</button>
+    </div>
+    <div class="card">
+      <div id="audit-list"><div class="loading"><div class="spinner"></div></div></div>
+    </div>
+  `;
+  try {
+    const logs = await api('/api/audit/logs?limit=50');
+    const el2 = document.getElementById('audit-list');
+    el2.innerHTML = `<div class="tbl-wrap"><table>
+      <thead><tr><th>日時</th><th>ユーザー</th><th>操作</th><th>対象</th><th>変更内容</th></tr></thead>
+      <tbody>
+        ${logs.map(l => `
+          <tr>
+            <td style="font-size:12px;white-space:nowrap">${l.created_at}</td>
+            <td>${l.user_name}</td>
+            <td><span class="badge badge-site">${l.action_label}</span></td>
+            <td style="font-size:12px">${l.target_type}${l.target_id ? ` #${l.target_id}` : ''}</td>
+            <td style="font-size:11px;color:var(--gray-500);max-width:200px;overflow:hidden;text-overflow:ellipsis">${JSON.stringify(l.new_value || '').slice(0,80)}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table></div>`;
+  } catch (e) {
+    document.getElementById('audit-list').innerHTML = `<div class="alert alert-danger">${e.message}</div>`;
+  }
+}
+
+async function triggerBackup() {
+  try {
+    const data = await api('/api/audit/backup', { method: 'POST' });
+    toast(data.message, 'success');
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// ══════════════════════════════════════════
+// 勤怠詳細モーダル
+// ══════════════════════════════════════════
+async function showAttendanceDetail(attId) {
+  try {
+    const att = await api(`/api/attendance/${attId}`);
+    const diffTypeLabel = { late_in: '遅刻', early_out: '早退', missing_in: '出勤欠損', missing_out: '退勤欠損', break_diff: '休憩差異', overtime: '残業' };
+    showModal(`
+      <div class="modal-title">📋 勤怠詳細 ${att.work_date}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px">
+        <div class="card" style="padding:12px">
+          <div style="font-size:11px;color:var(--gray-500)">実績</div>
+          <div>出勤: <strong>${att.actual_in ? att.actual_in.slice(11,16) : '欠損'}</strong></div>
+          <div>退勤: <strong>${att.actual_out ? att.actual_out.slice(11,16) : '欠損'}</strong></div>
+          <div>休憩: <strong>${att.actual_break_minutes}分</strong></div>
+          <div>実労働: <strong>${Math.floor(att.actual_work_minutes/60)}h${att.actual_work_minutes%60}m</strong></div>
+        </div>
+        <div class="card" style="padding:12px;background:var(--gray-50)">
+          <div style="font-size:11px;color:var(--gray-500)">予定</div>
+          <div>出勤: <strong>${att.scheduled_in ? att.scheduled_in.slice(11,16) : '-'}</strong></div>
+          <div>退勤: <strong>${att.scheduled_out ? att.scheduled_out.slice(11,16) : '-'}</strong></div>
+        </div>
+      </div>
+      ${att.diffs.length > 0 ? `
+        <div style="font-weight:600;color:var(--danger);margin-bottom:8px">⚠️ 差分詳細</div>
+        ${att.diffs.map(d => `
+          <div style="background:var(--danger-bg);border:1px solid var(--danger-border);border-radius:6px;padding:10px;margin-bottom:6px">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <span class="diff-tag diff-tag-${d.diff_type}">${diffTypeLabel[d.diff_type] || d.diff_type}</span>
+              <span class="diff-tag diff-tag-${d.status}">${d.status}</span>
+            </div>
+            <div style="font-size:13px;margin-top:6px;color:var(--danger)">${d.description}</div>
+            ${d.comment ? `<div style="font-size:12px;color:var(--gray-500);margin-top:4px">💬 ${d.comment}</div>` : ''}
+          </div>
+        `).join('')}
+      ` : '<div class="alert alert-success">✅ 差分なし</div>'}
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal()">閉じる</button>
+      </div>
+    `);
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// ══════════════════════════════════════════
+// 通知
+// ══════════════════════════════════════════
+async function loadNotifications() {
+  try {
+    const notifs = await api('/api/dashboard/notifications?unread_only=true');
+    const badge = document.getElementById('notif-count');
+    if (badge) {
+      badge.textContent = notifs.length;
+      badge.style.display = notifs.length > 0 ? 'flex' : 'none';
+    }
+    const list = document.getElementById('notif-list');
+    if (list) {
+      list.innerHTML = notifs.length === 0
+        ? '<div style="padding:20px;text-align:center;color:var(--gray-500)">通知はありません</div>'
+        : notifs.map(n => `
+          <div class="notif-item ${n.is_read ? '' : 'unread'}" onclick="readNotif(${n.id})">
+            <div class="notif-title">${n.title}</div>
+            <div class="notif-msg">${n.message}</div>
+            <div class="notif-time">${n.created_at}</div>
+          </div>
+        `).join('');
+    }
+  } catch (e) {}
+}
+
+function toggleNotifPanel() {
+  const panel = document.getElementById('notif-panel');
+  panel.classList.toggle('open');
+}
+
+async function readNotif(id) {
+  await api(`/api/dashboard/notifications/${id}/read`, { method: 'POST' });
+  loadNotifications();
+}
+
+async function markAllRead() {
+  await api('/api/dashboard/notifications/read-all', { method: 'POST' });
+  loadNotifications();
+}
+
+// ══════════════════════════════════════════
+// モーダル・トースト
+// ══════════════════════════════════════════
+function showModal(html) {
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.id = 'modal-overlay';
+  overlay.onclick = e => { if (e.target === overlay) closeModal(); };
+  overlay.innerHTML = `<div class="modal">${html}</div>`;
+  document.body.appendChild(overlay);
+}
+
+function closeModal() {
+  const overlay = document.getElementById('modal-overlay');
+  if (overlay) overlay.remove();
+}
+
+function toast(msg, type = 'info') {
+  const c = document.getElementById('toast-container');
+  const el = document.createElement('div');
+  el.className = `toast toast-${type}`;
+  el.textContent = msg;
+  c.appendChild(el);
+  setTimeout(() => el.remove(), 4000);
+}
+
+// ══════════════════════════════════════════
+// 初期化
+// ══════════════════════════════════════════
+initApp();
+</script>
+</body>
+</html>
