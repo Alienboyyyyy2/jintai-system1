@@ -27,7 +27,7 @@ source .venv/bin/activate
 # パッケージインストール
 echo "📦 依存パッケージをインストール中..."
 pip install -q --upgrade pip
-pip install -q -r requirements.txt
+python -m pip install -r requirements.txt
 
 # 初期データ投入（DBが存在しない場合）
 if [ ! -f "attendance.db" ]; then
