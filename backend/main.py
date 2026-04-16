@@ -12,7 +12,7 @@ import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -28,7 +28,12 @@ from backend.routers.approval import router as approval_router
 from backend.routers.csv_import import router as csv_router
 from backend.routers.export import router as export_router
 from backend.routers.dashboard import router as dashboard_router
-from backend.routers.users import router as users_router, sites_router, companies_router
+from backend.routers.users import (
+    router as users_router,
+    public_users_router,
+    sites_router,
+    companies_router,
+)
 from backend.routers.audit import router as audit_router
 
 logging.basicConfig(
@@ -121,6 +126,7 @@ app.include_router(csv_router)
 app.include_router(export_router)
 app.include_router(dashboard_router)
 app.include_router(users_router)
+app.include_router(public_users_router)
 app.include_router(sites_router)
 app.include_router(companies_router)
 app.include_router(audit_router)
@@ -130,6 +136,20 @@ app.include_router(audit_router)
 @app.get("/api/health")
 async def health():
     return {"status": "ok", "message": "勤怠差分チェックシステム 稼働中"}
+
+
+@app.websocket("/ws")
+async def websocket_endpoint(websocket: WebSocket):
+    await websocket.accept()
+    logger.info("WebSocket connected")
+    try:
+        while True:
+            await websocket.send_text("update")
+            await asyncio.sleep(10)
+    except WebSocketDisconnect:
+        logger.info("WebSocket disconnected")
+    except Exception:
+        logger.exception("WebSocket error/disconnected")
 
 
 # ── フロントエンド配信 ──────────────────────────────────

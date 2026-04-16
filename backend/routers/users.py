@@ -11,6 +11,7 @@ from backend.models import User, Site, Company, UserRole
 from backend.auth import get_current_user, require_admin, get_password_hash
 
 router = APIRouter(prefix="/api/users", tags=["users"])
+public_users_router = APIRouter(tags=["users"])
 sites_router = APIRouter(prefix="/api/sites", tags=["sites"])
 companies_router = APIRouter(prefix="/api/companies", tags=["companies"])
 
@@ -80,27 +81,29 @@ async def create_user(
 
 
 @router.get("")
+@public_users_router.get("/users")
 async def list_users(
     site_id: Optional[int] = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """ユーザー一覧（現場責任者は自現場のみ）"""
-    query = select(User).where(User.is_active == True)
+    query = select(User, Site.name.label("site_name")).outerjoin(Site, User.site_id == Site.id).where(User.is_active == True)
     if current_user.role == UserRole.SITE_MANAGER and current_user.site_id:
         query = query.where(User.site_id == current_user.site_id)
     elif site_id and current_user.role == UserRole.ADMIN:
         query = query.where(User.site_id == site_id)
 
     result = await db.execute(query.order_by(User.name))
-    users = result.scalars().all()
+    rows = result.all()
     return [
         {
             "id": u.id, "name": u.name, "email": u.email,
             "role": u.role.value, "site_id": u.site_id,
+            "site_name": site_name,
             "employee_code": u.employee_code,
         }
-        for u in users
+        for u, site_name in rows
     ]
 
 

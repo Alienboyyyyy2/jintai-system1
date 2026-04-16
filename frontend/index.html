@@ -380,6 +380,7 @@ const state = {
   user: JSON.parse(localStorage.getItem('user') || 'null'),
   currentPage: 'dashboard',
   selectedAttendance: [],
+  usersSiteFilter: '',
 };
 const API = '';
 
@@ -434,34 +435,84 @@ async function doLogin() {
   }
 }
 
-function logout() {
-  localStorage.removeItem('token');
-  localStorage.removeItem('user');
-  location.reload();
+let notificationInterval = null;
+let notificationSocket = null;
+
+function connectNotificationSocket() {
+  if (notificationSocket && notificationSocket.readyState !== WebSocket.CLOSED) {
+    return;
+  }
+
+  const wsProtocol = location.protocol === 'https:' ? 'wss' : 'ws';
+  const wsUrl = `${wsProtocol}://${location.host}/ws`;
+  notificationSocket = new WebSocket(wsUrl);
+
+  notificationSocket.onopen = function() {
+    console.log("connected");
+  };
+
+  notificationSocket.onmessage = function(event) {
+    loadNotifications();
+  };
+
+  notificationSocket.onerror = function(error) {
+    console.error("notification socket error", error);
+  };
+
+  notificationSocket.onclose = function(event) {
+    console.log("notification socket closed", event);
+    notificationSocket = null;
+  };
+}
+
+function startNotifications() {
+  console.log("startNotifications called");
+  // notificationInterval = setInterval(loadNotifications, 30000);
+  connectNotificationSocket();
+}
+
+function stopNotifications() {
+  if (notificationInterval) {
+    clearInterval(notificationInterval);
+    notificationInterval = null;
+  }
+  if (notificationSocket) {
+    notificationSocket.close();
+    notificationSocket = null;
+  }
 }
 
 function initApp() {
+  console.log("initApp called");
   if (!state.token || !state.user) {
     document.getElementById('login-screen').style.display = 'flex';
     return;
   }
+
   document.getElementById('login-screen').style.display = 'none';
 
-  // UI初期化
   document.getElementById('sb-username').textContent = state.user.name;
   const roleMap = { admin: '管理者', site_manager: '現場責任者', staff: 'スタッフ' };
   document.getElementById('sb-role').textContent = roleMap[state.user.role] || state.user.role;
   document.getElementById('header-username').textContent = state.user.name;
   document.getElementById('header-role').textContent = roleMap[state.user.role] || '';
 
-  // 管理者メニュー表示
   if (state.user.role === 'admin') {
     document.querySelectorAll('.admin-only').forEach(el => el.style.display = '');
   }
 
   navigate('dashboard');
-  loadNotifications();
-  setInterval(loadNotifications, 30000);
+  loadNotifications(); // 初回表示のみ
+  startNotifications();
+}
+
+function logout() {
+  stopNotifications();
+
+  localStorage.removeItem("token");
+  localStorage.removeItem("user");
+
+  location.reload();
 }
 
 // ══════════════════════════════════════════
@@ -1327,29 +1378,57 @@ async function doExport() {
 async function renderUsers() {
   const el = document.getElementById('content');
   el.innerHTML = `
-    <div style="display:flex;justify-content:flex-end;margin-bottom:12px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+      <div class="filter-bar" style="margin-bottom:0;">
+        <label for="users-site-filter" style="margin-bottom:0;">派遣先</label>
+        <select id="users-site-filter" onchange="onUsersSiteFilterChange()">
+          <option value="">全て</option>
+        </select>
+      </div>
       <button class="btn btn-primary btn-sm" onclick="showCreateUser()">＋ ユーザー追加</button>
     </div>
     <div class="card">
       <div id="users-list"><div class="loading"><div class="spinner"></div></div></div>
     </div>
   `;
+  await loadUsersSiteOptions();
   await loadUsers();
+}
+
+async function loadUsersSiteOptions() {
+  const siteSelect = document.getElementById('users-site-filter');
+  if (!siteSelect) return;
+  try {
+    const sites = await api('/api/sites');
+    const siteOptions = (sites || []).map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+    siteSelect.innerHTML = `<option value="">全て</option>${siteOptions}`;
+    siteSelect.value = state.usersSiteFilter || '';
+  } catch (e) {
+    siteSelect.innerHTML = '<option value="">全て</option>';
+  }
+}
+
+function onUsersSiteFilterChange() {
+  const siteSelect = document.getElementById('users-site-filter');
+  state.usersSiteFilter = siteSelect?.value || '';
+  loadUsers();
 }
 
 async function loadUsers() {
   const el = document.getElementById('users-list');
   try {
-    const users = await api('/api/users');
+    const siteId = state.usersSiteFilter;
+    const users = await api(`/api/users${siteId ? `?site_id=${siteId}` : ''}`);
     const roleLabel = { admin: '管理者', site_manager: '現場責任者', staff: 'スタッフ' };
     el.innerHTML = `<div class="tbl-wrap"><table>
-      <thead><tr><th>ID</th><th>氏名</th><th>メール</th><th>社員番号</th><th>ロール</th><th>現場ID</th></tr></thead>
+      <thead><tr><th>ID</th><th>氏名</th><th>メール</th><th>社員番号</th><th>ロール</th><th>派遣先</th><th>現場ID</th></tr></thead>
       <tbody>
         ${users.map(u => `
           <tr>
             <td>${u.id}</td><td>${u.name}</td><td>${u.email}</td>
             <td>${u.employee_code || '-'}</td>
             <td><span class="badge ${u.role === 'admin' ? 'badge-hq' : u.role === 'site_manager' ? 'badge-site' : 'badge-draft'}">${roleLabel[u.role] || u.role}</span></td>
+            <td>${u.site_name || '-'}</td>
             <td>${u.site_id || '-'}</td>
           </tr>
         `).join('')}
@@ -1482,6 +1561,7 @@ async function showAttendanceDetail(attId) {
 // 通知
 // ══════════════════════════════════════════
 async function loadNotifications() {
+  console.log("loadNotifications called");
   try {
     const notifs = await api('/api/dashboard/notifications?unread_only=true');
     const badge = document.getElementById('notif-count');
